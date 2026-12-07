@@ -1,56 +1,62 @@
 # FastAPI Base 后端框架
 
-这是一个基于 FastAPI 构建的基础后端框架，集成了 MySQL 和 Redis 数据库支持，提供了完整的数据库操作和缓存功能。
+这是一个基于 FastAPI 构建的基础后端框架，集成了 MySQL、Redis 和统一日志，并提供约定式的路由自动注册与登录/退出示例，用作后端项目的起步骨架。
 
 ## 项目结构
 
 ```
 fastapi_base/
-├── controller/           # 控制器层，处理HTTP请求
-│   ├── TestController.py   # 测试模块控制器
-│   └── UserController.py   # 用户模块控制器
-├── db/                   # 数据库管理模块
-│   ├── MysqlManager.py     # MySQL数据库管理器
-│   └── RedisManager.py     # Redis数据库管理器
-├── model/                # 数据模型层
-│   └── User.py             # 用户数据模型
-├── middleware/           # 中间件模块
-│   └── LogMiddleware.py    # 日志中间件
-├── util/                 # 工具类模块
-│   └── LogUtil.py          # 日志工具类
-├── clean.py             # 项目清理脚本
-├── fastapi_base.sql      # MySQL数据库初始化脚本
-├── main.py              # 应用入口文件
-└── README.md            # 项目说明文档
+├── controller/             # 控制器层，处理 HTTP 请求
+│   ├── TestController.py     # 测试模块控制器（Redis 示例）
+│   └── UserController.py     # 用户模块控制器（含登录/退出）
+├── db/                     # 数据库管理模块
+│   ├── MysqlManager.py       # MySQL 引擎、连接池、会话依赖
+│   └── RedisManager.py       # Redis 共享客户端与连接依赖
+├── middleware/             # 中间件模块
+│   └── LogMiddleware.py      # 请求/响应日志中间件
+├── model/                  # 数据模型层
+│   └── User.py               # 用户表模型
+├── util/                   # 工具类模块
+│   ├── LogUtil.py            # 日志工具（按天 + 按大小轮转）
+│   └── RouterUtil.py         # 约定式路由自动注册
+├── tests/
+│   └── LoginLogoutTest.py    # 登录/退出的命令行验证工具
+├── lifespan.py             # 应用退出钩子，释放连接池
+├── clean.py                # 项目清理脚本
+├── fastapi_base.sql        # MySQL 数据库初始化脚本
+├── main.py                 # 应用入口文件
+├── .gitignore
+└── README.md               # 项目说明文档
 ```
 
 ## 功能特性
 
 - **基于 FastAPI**：现代化、高性能的 Python Web 框架
 - **离线 Swagger UI**：使用 `fastapi-offline` 提供离线 API 文档
-- **MySQL 支持**：集成 SQLAlchemy ORM，提供用户数据模型
-- **Redis 支持**：集成 Redis 缓存，提供键值对存储功能
-- **日志管理**：提供统一的日志工具类和日志中间件，支持多种日志级别
-- **依赖注入**：使用 FastAPI 的依赖注入系统管理数据库连接
-- **中间件支持**：内置日志记录中间件，自动记录请求和响应信息
-- **清理工具**：提供清理脚本，可删除缓存文件和日志目录
-- **RESTful API**：遵循 RESTful 设计原则
+- **MySQL 支持**：SQLAlchemy 连接池（取连接探活、定时回收、建连超时），通过依赖注入提供会话
+- **Redis 支持**：进程内共享客户端（连接上限、读写超时、空闲探活），线程安全
+- **路由自动注册**：`controller/` 下按文件名约定自动注册，`main.py` 无需逐个 `include_router`
+- **登录示例**：MySQL 校验账号密码，UUID 生成 token，Redis 保存 24 小时会话，支持退出登录
+- **日志管理**：统一 `LogUtil`，按天切换文件、单文件按大小轮转，同时输出到控制台
+- **日志中间件**：自动记录客户端地址、请求方法、URL、响应状态码与处理时间
+- **辅助脚本**：`clean.py` 清理缓存与日志；`tests/LoginLogoutTest.py` 替代 Postman 做登录验证
 
 ## 技术栈
 
-- **Python**: 3.x
+- **Python**: 3.10+
 - **FastAPI**: Web 框架
-- **SQLAlchemy**: ORM 框架
+- **SQLAlchemy**: ORM 框架（2.x）
 - **MySQL**: 关系型数据库
 - **PyMySQL**: MySQL 连接驱动
 - **Redis**: 缓存数据库
 - **FastAPI-Offline**: 离线 API 文档
+- **httpx**: `tests/LoginLogoutTest.py` 发送 HTTP 请求
 
 ## 安装与运行
 
 ### 1. 环境准备
 
-确保已安装 Python 3.x 和以下依赖包：
+确保已安装 Python 3.10+ 和以下依赖包：
 
 ```bash
 pip install fastapi
@@ -59,12 +65,15 @@ pip install uvicorn
 pip install sqlalchemy
 pip install pymysql
 pip install redis
+pip install httpx
 ```
 
 ### 2. 数据库配置
 
 #### MySQL 配置
-编辑 `db/MysqlManager.py` 文件中的数据库连接参数：
+
+编辑 `db/MysqlManager.py` 中的连接参数：
+
 ```python
 self.DB_HOST = "localhost"        # 数据库主机
 self.DB_PORT = "3306"             # 数据库端口
@@ -73,8 +82,22 @@ self.DB_USER = "root"             # 用户名
 self.DB_PASSWORD = "123456"       # 密码
 ```
 
+同一文件中的连接池参数：
+
+```python
+echo=True,                            # 打印每条 SQL，开发环境建议 True，生产环境改 False
+pool_pre_ping=True,                    # 取连接前探活，避免拿到已断开的连接
+pool_recycle=1800,                     # 30 分钟回收，必须小于 MySQL wait_timeout
+pool_size=10,                          # 常驻连接数
+max_overflow=20,                       # 峰值额外连接数
+pool_timeout=30,                       # 池满时最多等待秒数
+connect_args={"connect_timeout": 5},   # 建连超时
+```
+
 #### Redis 配置
-编辑 `db/RedisManager.py` 文件中的 Redis 连接参数：
+
+编辑 `db/RedisManager.py` 中的连接参数：
+
 ```python
 self.REDIS_HOST = "localhost"     # Redis 主机
 self.REDIS_PORT = 6379            # Redis 端口
@@ -82,65 +105,161 @@ self.REDIS_DB = 0                 # Redis 数据库编号
 self.REDIS_PASSWORD = None        # Redis 密码
 ```
 
+客户端参数：`max_connections=50`、`socket_timeout=3`、`socket_connect_timeout=3`、`health_check_interval=30`、`client_name="fastapi_base"`。
+
 ### 3. 初始化数据库
 
-执行 `fastapi_base.sql` 脚本创建数据库和表结构，或者手动创建 fastapi_base 数据库及 user 表。
+执行 `fastapi_base.sql` 脚本，会创建 `fastapi_base` 数据库、`user` 表，并写入示例账号 `root / 123456`。
+
+```bash
+# cmd
+mysql -u root -p < fastapi_base.sql
+
+# PowerShell 不支持 < 重定向，改用管道
+Get-Content fastapi_base.sql -Raw | mysql -u root -p
+```
+
+同时也推荐用 Navicat、SQLyog、DBeaver 等图形工具直接执行该脚本。
 
 ### 4. 启动应用
 
-方式一：直接运行Python文件
+方式一：直接运行 Python 文件（固定监听 `0.0.0.0:8000`，不支持热重载）
+
 ```bash
 python main.py
 ```
 
-方式二：使用uvicorn命令（推荐用于开发）
+方式二：使用 uvicorn 命令（推荐用于开发）
+
 ```bash
 uvicorn main:app --reload
 ```
 
 方式三：指定主机和端口
+
 ```bash
 uvicorn main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
-服务器将在 `http://0.0.0.0:8000` 上启动。
+启动后可访问 `http://127.0.0.1:8000`。启动日志中会打印自动注册的路由：
 
-> **注意**：`--reload` 参数启用热重载功能，在代码更改时自动重启服务器，适合开发阶段使用。生产环境应省略此参数。
+```
+[router] TestController -> /test
+[router] UserController -> /user
+```
 
+> **注意**：`--reload` 启用热重载，适合开发阶段；生产环境应省略。`python main.py` 传入的是 app 对象，修改代码后需要手动重启。
 
 ## API 接口
 
 ### 文档访问
-`http://0.0.0.0:8000/docs` - 访问 Swagger UI 交互式 API 文档  
-`http://0.0.0.0:8000/redoc` - 访问 ReDoc API 文档  
+
+- `http://127.0.0.1:8000/docs`：Swagger UI 交互式文档
+- `http://127.0.0.1:8000/redoc`：ReDoc 文档
 
 ### 根路径
-- `GET /` - 返回欢迎信息
 
-### 用户模块 (User Module)
-- `GET /user/` - 返回用户模块信息
-- `GET /user/{user_id}` - 根据ID获取用户信息
-- `GET /user/users` - 获取所有用户列表
+- `GET /`：返回欢迎信息
 
-### 测试模块 (Test Module)
-- `GET /test/` - 返回测试模块信息
-- `GET /test/set` - 在Redis中设置测试键值对
-- `GET /test/get` - 从Redis中获取测试键值对
-- `GET /test/delete` - 从Redis中删除测试键值对
+### 用户模块（User Module）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/user/` | 返回用户模块信息 |
+| GET | `/user/{user_id}` | 根据 ID 获取用户；ID 非数字直接 404 |
+| GET | `/user/users` | 获取全部用户列表 |
+| POST | `/user/login` | 登录，成功返回 token |
+| POST | `/user/logout` | 退出登录，删除 Redis 中的登录态 |
+
+#### 登录 `POST /user/login`
+
+请求体：
+
+```json
+{"username": "root", "password": "123456"}
+```
+
+成功（HTTP 200）：
+
+```json
+{"success": true, "message": "登录成功", "token": "8f3c1d2a9b7e4f60a1c5d8e2b4f7a9c0"}
+```
+
+失败（HTTP 401）：
+
+```json
+{"success": false, "message": "登录失败"}
+```
+
+处理流程：
+
+1. 按 `username` 查询 MySQL，比对 `password`（示例为明文比对）；
+2. 生成 `uuid4().hex` 作为 token（32 位十六进制）；
+3. 把用户表全部字段序列化为 JSON，以 token 为 key 写入 Redis，有效期 24 小时（`SETEX 86400`）；
+4. 返回 token。
+
+#### 退出登录 `POST /user/logout`
+
+请求头带上登录返回的 token：
+
+```
+token: 8f3c1d2a9b7e4f60a1c5d8e2b4f7a9c0
+```
+
+- token 存在：删除 Redis 键，`HTTP 200 {"success": true, "message": "退出登录成功"}`
+- token 不存在：什么都不做，同样返回成功（幂等）
+- 未带 token：`HTTP 401 {"success": false, "message": "缺少 token"}`
+
+### 测试模块（Test Module）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/test/` | 返回测试模块信息 |
+| GET | `/test/set` | 在 Redis 中写入测试键值对 |
+| GET | `/test/get` | 从 Redis 读取测试键值对 |
+| GET | `/test/delete` | 从 Redis 删除测试键值对 |
+
+## 路由自动注册
+
+`main.py` 中只有一行调用：
+
+```python
+RouterUtil.auto_register(app, package="controller")
+```
+
+扫描 `controller` 包时按以下约定注册：
+
+1. 文件名以 `Controller.py` 或 `_controller.py` 结尾的模块才会被扫描；
+2. 模块必须暴露模块级变量 `router`（`APIRouter` 实例）；
+3. 前缀由文件名推导：`UserController` 对应 `/user`，`AdminUserController` 对应 `/admin_user`。
+
+新增一个模块只需创建文件，`main.py` 不用改：
+
+```python
+# controller/OrderController.py
+from fastapi import APIRouter
+
+router = APIRouter()
+
+@router.get("/")
+def index():
+    return {"message": "order module"}
+```
 
 ## 代码示例
 
 ### MySQL 数据库操作
+
 ```python
-# 通过依赖注入获取数据库会话
-@router.get("/{user_id}")
-def getUserById(user_id: int, session = Depends(getMysqlSession)):
+# 依赖注入：请求结束自动关闭会话，异常时自动回滚
+@router.get("/{user_id:int}")
+def getUserById(user_id: int, session=Depends(getMysqlSession)):
     user = session.query(User).filter(User.id == user_id).first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
     return user
 
-# 主动创建数据库会话
+# 主动创建：需要自己保证关闭
 @router.get("/users")
 def getUsers():
     session = mysqlManager.getSession()
@@ -153,83 +272,119 @@ def getUsers():
 
 ### Redis 数据库操作
 
+以下示例来自 `controller/TestController.py`：
+
 ```python
-# 通过依赖注入获取Redis连接
+# 依赖注入：拿到的是进程内共享客户端，请求结束不需要关闭
 @router.get("/set")
-def set(connection = Depends(getRedisConnection)):
+def set(connection=Depends(getRedisConnection)):
     result = connection.set("test", "test")
     return result
 
-# 主动创建Redis连接
+# 主动获取：同样返回共享客户端，不需要关闭
 @router.get("/get")
 def get():
-    try:
-        connection = redisManager.getConnection()
-        result = connection.get("test")
-        return result
-    finally:
-        redisManager.closeConnection(connection)
+    connection = redisManager.getConnection()
+    result = connection.get("test")
+    return result
+```
+
+`redisManager.closeConnection()` 保留用于兼容旧代码：传入非共享客户端时才会真正关闭，共享客户端由连接池统一管理，因此请求里不需要再调用它。
+
+### 登录实现要点
+
+```python
+user = session.query(User).filter(User.username == payload.username).first()
+if user is None or user.password != payload.password:
+    return JSONResponse(status_code=401, content={"success": False, "message": "登录失败"})
+
+# 用户表全部字段序列化，表结构变化时这里无需修改
+user_data = {column.name: getattr(user, column.name) for column in User.__table__.columns}
+token = uuid.uuid4().hex
+connection.setex(token, 24 * 60 * 60, json.dumps(user_data, ensure_ascii=False))
 ```
 
 ### 日志工具类使用
 
-日志工具类 `LogUtil`，位于 `util/LogUtil.py`，支持多种日志级别和自定义日志文件路径。
-#### 1.默认日志路径
+日志工具类 `LogUtil` 位于 `util/LogUtil.py`，支持多种日志级别和自定义日志目录。
+
 ```python
 from util.LogUtil import LogUtil
 
-# 使用默认日志目录 "logs"
+# 使用默认日志目录 "logs"（相对启动时的工作目录）
 LogUtil.info("这是一条信息日志")
 LogUtil.debug("这是一条调试日志")
 LogUtil.error("这是一条错误日志")
 LogUtil.fatal("这是一条致命错误日志")
+
+# 自定义目录与轮转参数
+LogUtil.setDir("./my_logs", max_bytes=10 * 1024 * 1024, backup_count=10)
 ```
 
-#### 2.自定义日志路径
+日志文件名为 `log_YYYYMMDD.log`，并有以下行为：
 
-```python
-from util.LogUtil import LogUtil
+- 进程运行跨过零点时，下一条日志自动切换到新日期的文件；
+- 单个文件超过 10MB 后按 `log_YYYYMMDD.log.1`、`.2` 轮转，保留 10 个备份；
+- 同时输出到控制台；
+- 重复调用 `setDir()` 会关闭旧的文件句柄，不会泄漏。
 
-# 设置自定义日志目录
-LogUtil.setDir("./my_logs")
-LogUtil.info("这会保存到自定义的日志目录")
-```
-
-日志文件将以日期命名（例如 `log_yyyymmdd.log`）保存在指定目录中，并同时输出到控制台。
+> 多进程部署（`uvicorn --workers N`）时，多个进程会同时写同一文件并争抢轮转，标准库的轮转处理器不支持这种场景；需要多进程时建议改用 `concurrent-log-handler` 或只输出到 stdout。
 
 ### 日志中间件
 
-日志中间件 `LogMiddleware`，位于 `middleware/LogMiddleware.py`，自动记录每个请求的详细信息，包括客户端IP、请求方法、URL、请求头、响应状态码和处理时间。
+日志中间件 `LogMiddleware` 位于 `middleware/LogMiddleware.py`，已在 `main.py` 中注册，无需额外配置。它会记录：
 
-中间件会在以下时机记录日志：
-- 收到请求时记录请求信息
-- 请求处理完成后记录响应状态和处理时间
-- 请求处理异常时记录错误信息
+- 收到请求时的客户端地址、请求方法、完整 URL；
+- 请求头（DEBUG 级别）；
+- 响应状态码与处理时间；
+- 处理异常时的错误信息。
 
-使用中间件无需额外配置，已在主应用中注册。
+## 测试工具
+
+`tests/LoginLogoutTest.py` 是一个命令行工具，用于替代 Postman 做登录/退出的手动验证，需要服务已启动。
+
+```bash
+# 登录，最后一行输出 token
+python tests/LoginLogoutTest.py --login
+
+# 用指定 token 退出登录
+python tests/LoginLogoutTest.py --logout <token>
+
+# 指定账号
+python tests/LoginLogoutTest.py --login -u root -p 123456
+
+# 指定服务地址（--login 与 --logout 通用，可指向远程服务）
+python tests/LoginLogoutTest.py --login --base-url http://127.0.0.1:8000
+python tests/LoginLogoutTest.py --logout <token> --base-url http://127.0.0.1:8000
+```
+
+`--base-url` 对 `--login` 和 `--logout` 都生效；退出登录用的 token 必须来自同一个服务，因为登录态存在该服务的 Redis 里。
 
 ## 项目优势
 
-1. **模块化设计**：采用分层架构，控制器、数据库管理器、模型分离
-2. **灵活的数据库访问**：同时支持依赖注入和主动创建两种数据库连接方式
-3. **完善的资源管理**：自动管理数据库连接的开启和关闭
-4. **统一的日志管理**：提供便捷的日志记录工具，便于问题追踪和调试
-5. **易于扩展**：可以轻松添加新的控制器和模型
+1. **模块化设计**：控制器、数据库管理器、模型、工具类、中间件分离
+2. **约定优于配置**：新增 controller 无需修改入口文件
+3. **连接可复用**：MySQL 连接池、Redis 共享客户端，避免每请求建连
+4. **访问方式灵活**：MySQL 会话与 Redis 客户端都支持依赖注入和主动获取两种用法
+5. **日志开箱即用**：按天切分、按大小轮转，兼顾可读性与磁盘占用
+6. **自带验证工具**：命令行完成登录/退出，无需额外接口测试软件
 
 ## 清理脚本
-
-项目提供了一个 `clean.py` 脚本，用于清理项目中的缓存文件和日志目录：
 
 ```bash
 python clean.py
 ```
 
-该脚本会自动删除项目中所有的 `__pycache__` 目录以及根目录下的 `logs` 目录，帮助保持项目目录的整洁。
+脚本会删除项目中所有 `__pycache__` 目录以及根目录下的 `logs` 目录，帮助保持目录整洁。
 
 ## 注意事项
 
-- 修改数据库连接参数时，请确保数据库服务正在运行
-- 生产环境部署前请修改默认的数据库用户名和密码
-- 使用完数据库会话和连接后，务必调用相应的关闭方法释放资源
-- 日志文件会根据日期自动轮转，定期清理旧日志文件以节省磁盘空间
-- 定期运行清理脚本以维护项目整洁
+- 修改数据库连接参数后，请确认 MySQL、Redis 服务正在运行
+- 生产环境部署前请修改默认的数据库用户名和密码，并把 `MysqlManager.echo` 改为 `False`
+- 示例账号 `root / 123456` 和登录逻辑均为演示用途，密码为明文存储与比对，正式项目应改为哈希校验
+- 登录态只保存在 Redis 中，目前仅用于登录/退出示例，尚未把 token 校验接入其他接口；需要鉴权时可在路由上挂统一的依赖
+- token 有效期为 24 小时，过期后 Redis 键自动失效，用户需要重新登录
+- 日志目录 `logs` 是相对路径，建议从项目根目录启动，否则日志会写到启动目录下
+- 单进程部署时日志轮转是安全的；多进程部署需另选日志方案
+- 应用退出时由 `lifespan.py` 自动调用 `redisManager.close()` 与 `mysqlManager.dispose()` 释放连接池，无需手动处理
+- 定期运行 `clean.py` 清理缓存与日志

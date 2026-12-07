@@ -1,11 +1,21 @@
-from fastapi import APIRouter, Depends, HTTPException
+import json
+import uuid
+import redis
+from fastapi import APIRouter, Depends, Header, HTTPException
 from fastapi.encoders import jsonable_encoder
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from db.MysqlManager import getMysqlSession, mysqlManager
+from db.RedisManager import getRedisConnection
 from model.User import User as User
 from util.LogUtil import LogUtil
 
 router = APIRouter()
+
+class LoginRequest(BaseModel):
+    username: str
+    password: str
 
 @router.get("/")
 def index():
@@ -30,3 +40,36 @@ def getUsers():
         return users
     finally:
         mysqlManager.closeSession(session)
+
+@router.post("/login")
+def login(payload: LoginRequest, session: Session = Depends(getMysqlSession), connection: redis.Redis = Depends(getRedisConnection)):
+    """校验用户名密码，成功后生成 token 并以 24 小时有效期写入 Redis。"""
+    user = session.query(User).filter(User.username == payload.username).first()
+    if user is None or user.password != payload.password:
+        LogUtil.info(f"登录失败: {payload.username}")
+        return JSONResponse(
+            status_code=401,
+            content={"success": False, "message": "登录失败"},
+        )
+    # 用户表全部字段序列化后作为登录态存入 Redis
+    user_data = {column.name: getattr(user, column.name) for column in User.__table__.columns}
+    token = uuid.uuid4().hex
+    connection.setex(
+        token,
+        24*60*60,
+        json.dumps(user_data, ensure_ascii=False),
+    )
+    LogUtil.info(f"登录成功: {payload.username}")
+    return {"success": True, "message": "登录成功", "token": token}
+
+@router.post("/logout")
+def logout(token: str | None = Header(default=None), connection: redis.Redis = Depends(getRedisConnection)):
+    """从请求头 token 取登录态并删除，token 不存在时同样按成功应答。"""
+    if not token:
+        return JSONResponse(
+            status_code=401,
+            content={"success": False, "message": "缺少 token"},
+        )
+    connection.delete(token)
+    LogUtil.info("退出登录")
+    return {"success": True, "message": "退出登录成功"}

@@ -1,6 +1,5 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from fastapi.encoders import jsonable_encoder
-from redis import connection
 from db.RedisManager import getRedisConnection, redisManager
 from util.LogUtil import LogUtil
 
@@ -19,16 +18,11 @@ def set(connection = Depends(getRedisConnection)):
 
 @router.get("/get")
 def get():
-    # 获取redis连接（主动创建的方式）
-    connection = None
-    try:
-        connection = redisManager.getConnection()
-        result = connection.get("test")
-        LogUtil.info(jsonable_encoder(result))
-        return result
-    finally:
-        if connection:
-            redisManager.closeConnection(connection)
+    # 获取redis连接（主动获取的方式，拿到的是共享客户端，不需要关闭）
+    connection = redisManager.getConnection()
+    result = connection.get("test")
+    LogUtil.info(jsonable_encoder(result))
+    return result
 
 @router.get("/delete")
 def delete(connection = Depends(getRedisConnection)):
