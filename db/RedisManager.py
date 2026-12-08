@@ -1,26 +1,43 @@
 import redis
 
+
 class RedisManager:
-    def __init__(self):
-        # Redis连接配置
-        self.REDIS_HOST = "localhost"
-        self.REDIS_PORT = 6379
-        self.REDIS_DB = 0
-        self.REDIS_PASSWORD = None
-        self.REDIS_DECODE_RESPONSES = True
+    """Redis 连接管理器。
+
+    只接收连接参数，不读取项目配置，可单独复制到其他项目使用。
+    """
+
+    def __init__(
+        self,
+        host,
+        port,
+        db=0,
+        password=None,
+        decodeResponses=True,
+        maxConnections=50,
+        socketTimeout=3,
+        socketConnectTimeout=3,
+        healthCheckInterval=30,
+        clientName=None,
+    ):
+        self.REDIS_HOST = host
+        self.REDIS_PORT = port
+        self.REDIS_DB = db
+        self.REDIS_PASSWORD = password
+        self.REDIS_DECODE_RESPONSES = decodeResponses
 
         # 进程内共享一个客户端，ConnectionPool 与 Redis 客户端都是线程安全的
         self.client = redis.Redis(
-            host=self.REDIS_HOST,
-            port=self.REDIS_PORT,
-            db=self.REDIS_DB,
-            password=self.REDIS_PASSWORD,
-            decode_responses=self.REDIS_DECODE_RESPONSES,
-            max_connections=50,          # 单进程连接上限，避免无限建连
-            socket_timeout=3,            # 读写超时，Redis 卡住时快速失败
-            socket_connect_timeout=3,    # 建连超时
-            health_check_interval=30,    # 空闲连接定期探活
-            client_name="fastapi_base",  # 便于在 Redis 端 CLIENT LIST 里定位
+            host=host,
+            port=port,
+            db=db,
+            password=password,
+            decode_responses=decodeResponses,
+            max_connections=maxConnections,
+            socket_timeout=socketTimeout,
+            socket_connect_timeout=socketConnectTimeout,
+            health_check_interval=healthCheckInterval,
+            client_name=clientName,
         )
 
     def getConnection(self) -> redis.Redis:
@@ -35,10 +52,3 @@ class RedisManager:
     def close(self):
         """应用退出时释放连接池"""
         self.client.close()
-
-# 创建全局RedisManager实例
-redisManager = RedisManager()
-
-# 依赖注入
-def getRedisConnection():
-    yield redisManager.getConnection()

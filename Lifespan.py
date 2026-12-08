@@ -1,7 +1,7 @@
 from contextlib import asynccontextmanager
 
-from db.MysqlManager import mysqlManager
-from db.RedisManager import redisManager
+from config.MysqlConfig import mysqlManager
+from config.RedisConfig import redisManager
 
 @asynccontextmanager
 async def lifespan(app):

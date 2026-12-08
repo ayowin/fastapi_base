@@ -9,15 +9,19 @@ fastapi_base/
 ├── controller/             # 控制器层，处理 HTTP 请求
 │   ├── TestController.py     # 测试模块控制器（Redis 示例）
 │   └── UserController.py     # 用户模块控制器（含登录/退出）
+├── config/                 # 配置模块，一个配置项一个文件
+│   ├── MysqlConfig.py        # MySQL 配置、管理器与会话依赖
+│   └── RedisConfig.py        # Redis 配置、管理器与连接依赖
 ├── db/                     # 数据库管理模块
-│   ├── MysqlManager.py       # MySQL 引擎、连接池、会话依赖
-│   └── RedisManager.py       # Redis 共享客户端与连接依赖
+│   ├── MysqlManager.py       # MySQL 引擎、连接池（只接收参数）
+│   └── RedisManager.py       # Redis 共享客户端（只接收参数）
 ├── middleware/             # 中间件模块
 │   └── LogMiddleware.py      # 请求/响应日志中间件
 ├── model/                  # 数据模型层
 │   ├── Base.py               # 模型基类
 │   └── User.py               # 用户表模型
 ├── util/                   # 工具类模块
+│   ├── ConfigUtil.py         # config.yml 读取工具
 │   ├── LogUtil.py            # 日志工具（按天 + 按大小轮转）
 │   ├── MysqlModelsGeneratorUtil.py  # 根据表结构生成模型
 │   └── RouterUtil.py         # 约定式路由自动注册
@@ -27,6 +31,7 @@ fastapi_base/
 ├── Lifespan.py             # 应用退出钩子，释放连接池
 ├── ExceptionHandlers.py    # 统一错误响应处理
 ├── Clean.py                # 项目清理脚本
+├── config.yml              # MySQL / Redis 连接配置
 ├── fastapi_base.sql        # MySQL 数据库初始化脚本
 ├── main.py                 # 应用入口文件
 ├── requirements.txt        # 依赖版本清单
@@ -71,42 +76,30 @@ pip install -r requirements.txt
 
 ### 2. 数据库配置
 
-#### MySQL 配置
+连接参数统一放在项目根目录的 `config.yml`：
 
-编辑 `db/MysqlManager.py` 中的连接参数：
+```yaml
+mysql:
+  host: localhost
+  port: 3306
+  database: fastapi_base
+  user: root
+  password: "123456"
+  echo: true
 
-```python
-self.DB_HOST = "localhost"        # 数据库主机
-self.DB_PORT = "3306"             # 数据库端口
-self.DB_NAME = "fastapi_base"     # 数据库名
-self.DB_USER = "root"             # 用户名
-self.DB_PASSWORD = "123456"       # 密码
+redis:
+  host: localhost
+  port: 6379
+  db: 0
+  password: null
+  clientName: fastapi_base
 ```
 
-同一文件中的连接池参数：
-
-```python
-echo=True,                            # 打印每条 SQL，开发环境建议 True，生产环境改 False
-pool_pre_ping=True,                    # 取连接前探活，避免拿到已断开的连接
-pool_recycle=1800,                     # 30 分钟回收，必须小于 MySQL wait_timeout
-pool_size=10,                          # 常驻连接数
-max_overflow=20,                       # 峰值额外连接数
-pool_timeout=30,                       # 池满时最多等待秒数
-connect_args={"connect_timeout": 5},   # 建连超时
-```
-
-#### Redis 配置
-
-编辑 `db/RedisManager.py` 中的连接参数：
-
-```python
-self.REDIS_HOST = "localhost"     # Redis 主机
-self.REDIS_PORT = 6379            # Redis 端口
-self.REDIS_DB = 0                 # Redis 数据库编号
-self.REDIS_PASSWORD = None        # Redis 密码
-```
-
-客户端参数：`max_connections=50`、`socket_timeout=3`、`socket_connect_timeout=3`、`health_check_interval=30`、`client_name="fastapi_base"`。
+- `mysql.echo` 控制是否打印 SQL：开发环境可保持 `true`，生产环境建议改成 `false`
+- `util/ConfigUtil.py` 负责读取并缓存 `config.yml`；`config/MysqlConfig.py`、`config/RedisConfig.py` 分别取对应段落，创建 `mysqlManager`、`redisManager` 以及 `getMysqlSession`、`getRedisConnection` 依赖，业务代码从这两个模块导入即可
+- 以后新增配置项时，在 `config/` 下按同样方式新增一个模块，并在 `config.yml` 中增加对应段落
+- `db/MysqlManager.py` 与 `db/RedisManager.py` 只接收参数、不读取配置文件，可单独移植到其他项目
+- 连接池参数（`poolSize`、`maxOverflow`、`poolTimeout`、`connectTimeout`）和 Redis 客户端参数（`maxConnections`、`socketTimeout` 等）保留在 Manager 构造函数默认值中，需要调整时在 `config/MysqlConfig.py` 或 `config/RedisConfig.py` 实例化处传入
 
 ### 3. 初始化数据库
 
@@ -394,7 +387,7 @@ python Clean.py
 ## 注意事项
 
 - 修改数据库连接参数后，请确认 MySQL、Redis 服务正在运行
-- 生产环境部署前请修改默认的数据库用户名和密码，并把 `MysqlManager.echo` 改为 `False`
+- 生产环境部署前请修改 `config.yml` 中的数据库用户名和密码，并把 `mysql.echo` 改为 `false`
 - 示例账号 `root / 123456` 和登录逻辑均为演示用途，密码为明文存储与比对，正式项目应改为哈希校验
 - 登录态只保存在 Redis 中，目前仅用于登录/退出示例，尚未把 token 校验接入其他接口；需要鉴权时可在路由上挂统一的依赖
 - token 有效期为 24 小时，过期后 Redis 键自动失效，用户需要重新登录

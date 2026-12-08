@@ -7,8 +7,8 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy import inspect
 from sqlalchemy.orm import Session
-from db.MysqlManager import getMysqlSession, mysqlManager
-from db.RedisManager import getRedisConnection
+from config.MysqlConfig import getMysqlSession, mysqlManager
+from config.RedisConfig import getRedisConnection
 from model.User import User as User
 from util.LogUtil import LogUtil
 

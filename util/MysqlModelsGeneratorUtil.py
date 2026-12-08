@@ -405,7 +405,7 @@ if __name__ == "__main__":
     projectDir = Path(__file__).resolve().parent.parent
     if str(projectDir) not in sys.path:
         sys.path.insert(0, str(projectDir))
-    from db.MysqlManager import mysqlManager
+    from config.MysqlConfig import mysqlManager
     generator = MysqlModelsGeneratorUtil(
         databaseUrl=mysqlManager.DATABASE_URL,
         outputDir=projectDir / "model",

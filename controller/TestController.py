@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends
 from fastapi.encoders import jsonable_encoder
-from db.RedisManager import getRedisConnection, redisManager
+from config.RedisConfig import getRedisConnection, redisManager
 from util.LogUtil import LogUtil
 
 router = APIRouter()

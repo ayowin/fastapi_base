@@ -42,7 +42,7 @@ from sqlalchemy.dialects import mysql  # noqa: E402
 from sqlalchemy.exc import IntegrityError  # noqa: E402
 from sqlalchemy.orm import sessionmaker  # noqa: E402
 
-from db.MysqlManager import mysqlManager  # noqa: E402
+from config.MysqlConfig import mysqlManager  # noqa: E402
 from util.MysqlModelsGeneratorUtil import MysqlModelsGeneratorUtil  # noqa: E402
 
 TEST_DB = "generator_test"
