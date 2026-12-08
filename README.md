@@ -15,12 +15,15 @@ fastapi_base/
 ├── middleware/             # 中间件模块
 │   └── LogMiddleware.py      # 请求/响应日志中间件
 ├── model/                  # 数据模型层
+│   ├── Base.py               # 模型基类
 │   └── User.py               # 用户表模型
 ├── util/                   # 工具类模块
 │   ├── LogUtil.py            # 日志工具（按天 + 按大小轮转）
+│   ├── MysqlModelsGeneratorUtil.py  # 根据表结构生成模型
 │   └── RouterUtil.py         # 约定式路由自动注册
 ├── tests/
-│   └── LoginLogoutTest.py    # 登录/退出的命令行验证工具
+│   ├── LoginLogoutTest.py    # 登录/退出的命令行验证工具
+│   └── MysqlModelsGeneratorTest.py  # 模型生成器端到端测试
 ├── Lifespan.py             # 应用退出钩子，释放连接池
 ├── ExceptionHandlers.py    # 统一错误响应处理
 ├── Clean.py                # 项目清理脚本
@@ -42,6 +45,7 @@ fastapi_base/
 - **日志管理**：统一 `LogUtil`，按天切换文件、单文件按大小轮转，同时输出到控制台
 - **日志中间件**：自动记录客户端地址、请求方法、URL、响应状态码与处理时间
 - **统一错误响应**：HTTP 错误、参数校验失败与未处理异常都返回 `{"success": false, "message": ...}` 结构
+- **模型生成器**：按 MySQL 表结构生成 `model/` 下的模型文件，覆盖常见 MySQL 类型
 - **辅助脚本**：`Clean.py` 清理缓存与日志；`tests/LoginLogoutTest.py` 替代 Postman 做登录验证
 
 ## 技术栈
@@ -363,6 +367,12 @@ python tests/LoginLogoutTest.py --logout <token> --base-url http://127.0.0.1:800
 ```
 
 `--base-url` 对 `--login` 和 `--logout` 都生效；退出登录用的 token 必须来自同一个服务，因为登录态存在该服务的 Redis 里。
+
+`tests/MysqlModelsGeneratorTest.py` 用于验证模型生成器：会临时建库、生成模型、执行增删改查与约束检查，跑完自动清理。
+
+```bash
+python tests/MysqlModelsGeneratorTest.py
+```
 
 ## 项目优势
 

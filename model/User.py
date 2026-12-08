@@ -1,19 +1,16 @@
-from sqlalchemy import Column, DateTime, Integer, String, func
-from sqlalchemy.orm import declarative_base
+# 由MysqlModelsGeneratorUtil工具类生成，可手动调整
 
-Base = declarative_base()
+from sqlalchemy import Column, DateTime, Integer, String, func, text
+from model.Base import Base
 
 
 class User(Base):
-    """用户表模型。
-
-    字段与 fastapi_base.sql 中的 user 表保持一致，
-    修改表结构时请同步修改这里，反之亦然。
-    """
+    """user 表"""
 
     __tablename__ = "user"
-    id = Column(Integer, primary_key=True, index=True)
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
     username = Column(String(50), nullable=False)
     password = Column(String(255), nullable=False)
-    createdAt = Column("created_at", DateTime, nullable=False, server_default=func.now())
-    updatedAt = Column("updated_at", DateTime, nullable=False, server_default=func.now(), onupdate=func.now())
+    createdAt = Column("created_at", DateTime, nullable=False, server_default=text('CURRENT_TIMESTAMP'))
+    updatedAt = Column("updated_at", DateTime, nullable=False, server_default=text('CURRENT_TIMESTAMP'), onupdate=func.now())
