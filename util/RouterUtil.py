@@ -21,7 +21,7 @@ class RouterUtil:
     _SUFFIX = re.compile(r"(Controller|_controller)$")
 
     @classmethod
-    def auto_register(cls, app: FastAPI, package: str = "controller") -> dict[str, str]:
+    def autoRegister(cls, app: FastAPI, package: str = "controller") -> dict[str, str]:
         """扫描 package 并注册全部路由，返回 {前缀: 模块名} 供调试和测试使用。"""
         pkg = importlib.import_module(package)
         registered: dict[str, str] = {}
@@ -42,7 +42,7 @@ class RouterUtil:
 
             # 显式声明空前缀也是合法值，因此不能用 or 兜底
             declared = getattr(module, "ROUTER_PREFIX", None)
-            prefix = declared if declared is not None else cls._prefix_from_name(name)
+            prefix = declared if declared is not None else cls._prefixFromName(name)
             if declared is None and not prefix:
                 continue
 
@@ -57,12 +57,12 @@ class RouterUtil:
         return registered
 
     @classmethod
-    def _prefix_from_name(cls, module_name: str) -> str:
+    def _prefixFromName(cls, moduleName: str) -> str:
         """UserController -> /user，AdminUserController -> /admin_user。"""
-        base = cls._SUFFIX.sub("", module_name)
-        return f"/{cls._camel_to_snake(base)}" if base else ""
+        base = cls._SUFFIX.sub("", moduleName)
+        return f"/{cls._camelToSnake(base)}" if base else ""
 
     @staticmethod
-    def _camel_to_snake(name: str) -> str:
+    def _camelToSnake(name: str) -> str:
         s = re.sub(r"(.)([A-Z][a-z]+)", r"\1_\2", name)
         return re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", s).lower()

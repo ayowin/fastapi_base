@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
+from sqlalchemy import inspect
 from sqlalchemy.orm import Session
 from db.MysqlManager import getMysqlSession, mysqlManager
 from db.RedisManager import getRedisConnection
@@ -21,10 +22,10 @@ class LoginRequest(BaseModel):
 def index():
     return {"message": "user module"}    
 
-@router.get("/{user_id:int}")
-def getUserById(user_id: int, session = Depends(getMysqlSession)):
+@router.get("/{userId:int}")
+def getUserById(userId: int, session = Depends(getMysqlSession)):
     # 获取数据库会话（依赖注入的方式）
-    user = session.query(User).filter(User.id == user_id).first()
+    user = session.query(User).filter(User.id == userId).first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
     LogUtil.info(jsonable_encoder(user))
@@ -52,12 +53,12 @@ def login(payload: LoginRequest, session: Session = Depends(getMysqlSession), co
             content={"success": False, "message": "登录失败"},
         )
     # 用户表全部字段序列化后作为登录态存入 Redis
-    user_data = {column.name: getattr(user, column.name) for column in User.__table__.columns}
+    userData = {attr.key: getattr(user, attr.key) for attr in inspect(User).column_attrs}
     token = uuid.uuid4().hex
     connection.setex(
         token,
         24*60*60,
-        json.dumps(user_data, ensure_ascii=False),
+        json.dumps(userData, ensure_ascii=False, default=str),
     )
     LogUtil.info(f"登录成功: {payload.username}")
     return {"success": True, "message": "登录成功", "token": token}

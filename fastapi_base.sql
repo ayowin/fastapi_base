@@ -1,37 +1,28 @@
-/*
-SQLyog Ultimate v11.24 (32 bit)
-MySQL - 5.7.26 : Database - fastapi_base
-*********************************************************************
-*/
+-- fastapi_base 数据库初始化脚本
+-- 要求 MySQL 5.7+ / 8.0
+-- 表引擎 InnoDB（支持事务、行锁、崩溃恢复），字符集 utf8mb4
 
-/*!40101 SET NAMES utf8 */;
+-- 保证导入时客户端连接按 utf8mb4 解析，避免中文乱码
+SET NAMES utf8mb4;
 
-/*!40101 SET SQL_MODE=''*/;
+CREATE DATABASE IF NOT EXISTS `fastapi_base`
+  DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
-/*!40014 SET @OLD_UNIQUE_CHECKS=@@UNIQUE_CHECKS, UNIQUE_CHECKS=0 */;
-/*!40014 SET @OLD_FOREIGN_KEY_CHECKS=@@FOREIGN_KEY_CHECKS, FOREIGN_KEY_CHECKS=0 */;
-/*!40101 SET @OLD_SQL_MODE=@@SQL_MODE, SQL_MODE='NO_AUTO_VALUE_ON_ZERO' */;
-/*!40111 SET @OLD_SQL_NOTES=@@SQL_NOTES, SQL_NOTES=0 */;
-CREATE DATABASE /*!32312 IF NOT EXISTS*/`fastapi_base` /*!40100 DEFAULT CHARACTER SET utf8 */;
+-- 库已存在时也统一字符集（CREATE DATABASE IF NOT EXISTS 不会改已有库）
+ALTER DATABASE `fastapi_base`
+  CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 USE `fastapi_base`;
-
-/*Table structure for table `user` */
 
 DROP TABLE IF EXISTS `user`;
 
 CREATE TABLE `user` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `username` varchar(50) DEFAULT NULL,
-  `password` varchar(255) DEFAULT NULL,
+  `id` int NOT NULL AUTO_INCREMENT,
+  `username` varchar(50) NOT NULL,
+  `password` varchar(255) NOT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`)
-) ENGINE=MyISAM AUTO_INCREMENT=2 DEFAULT CHARSET=utf8;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-/*Data for the table `user` */
-
-insert  into `user`(`id`,`username`,`password`) values (1,'root','123456');
-
-/*!40101 SET SQL_MODE=@OLD_SQL_MODE */;
-/*!40014 SET FOREIGN_KEY_CHECKS=@OLD_FOREIGN_KEY_CHECKS */;
-/*!40014 SET UNIQUE_CHECKS=@OLD_UNIQUE_CHECKS */;
-/*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
+INSERT INTO `user` (`username`, `password`) VALUES ('root', '123456');

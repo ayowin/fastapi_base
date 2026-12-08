@@ -10,7 +10,7 @@ class MysqlManager:
         self.DB_USER = "root"
         self.DB_PASSWORD = "123456"
 
-        self.DATABASE_URL = f"mysql+pymysql://{self.DB_USER}:{self.DB_PASSWORD}@{self.DB_HOST}:{self.DB_PORT}/{self.DB_NAME}"
+        self.DATABASE_URL = f"mysql+pymysql://{self.DB_USER}:{self.DB_PASSWORD}@{self.DB_HOST}:{self.DB_PORT}/{self.DB_NAME}?charset=utf8mb4"
 
         # QueuePool 本身是线程安全的，这里解决的是连接可用性问题
         self.engine = create_engine(

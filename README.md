@@ -21,10 +21,12 @@ fastapi_base/
 │   └── RouterUtil.py         # 约定式路由自动注册
 ├── tests/
 │   └── LoginLogoutTest.py    # 登录/退出的命令行验证工具
-├── lifespan.py             # 应用退出钩子，释放连接池
-├── clean.py                # 项目清理脚本
+├── Lifespan.py             # 应用退出钩子，释放连接池
+├── ExceptionHandlers.py    # 统一错误响应处理
+├── Clean.py                # 项目清理脚本
 ├── fastapi_base.sql        # MySQL 数据库初始化脚本
 ├── main.py                 # 应用入口文件
+├── requirements.txt        # 依赖版本清单
 ├── .gitignore
 └── README.md               # 项目说明文档
 ```
@@ -39,7 +41,8 @@ fastapi_base/
 - **登录示例**：MySQL 校验账号密码，UUID 生成 token，Redis 保存 24 小时会话，支持退出登录
 - **日志管理**：统一 `LogUtil`，按天切换文件、单文件按大小轮转，同时输出到控制台
 - **日志中间件**：自动记录客户端地址、请求方法、URL、响应状态码与处理时间
-- **辅助脚本**：`clean.py` 清理缓存与日志；`tests/LoginLogoutTest.py` 替代 Postman 做登录验证
+- **统一错误响应**：HTTP 错误、参数校验失败与未处理异常都返回 `{"success": false, "message": ...}` 结构
+- **辅助脚本**：`Clean.py` 清理缓存与日志；`tests/LoginLogoutTest.py` 替代 Postman 做登录验证
 
 ## 技术栈
 
@@ -56,16 +59,10 @@ fastapi_base/
 
 ### 1. 环境准备
 
-确保已安装 Python 3.10+ 和以下依赖包：
+确保已安装 Python 3.10+，然后在项目根目录安装锁定版本的依赖：
 
 ```bash
-pip install fastapi
-pip install fastapi-offline
-pip install uvicorn
-pip install sqlalchemy
-pip install pymysql
-pip install redis
-pip install httpx
+pip install -r requirements.txt
 ```
 
 ### 2. 数据库配置
@@ -121,6 +118,13 @@ Get-Content fastapi_base.sql -Raw | mysql -u root -p
 
 同时也推荐用 Navicat、SQLyog、DBeaver 等图形工具直接执行该脚本。
 
+脚本创建的表使用 **InnoDB** 引擎与 **utf8mb4** 字符集：支持事务与回滚，并带有 `created_at` / `updated_at` 时间戳。
+
+> **<span style="color:red">InnoDB 与 utf8mb4 的作用</span>**
+>
+> - **InnoDB**：MySQL 的事务型存储引擎。提供 ACID 事务，`COMMIT` / `ROLLBACK` 真正生效，多条写操作要么全部成功、要么全部回滚；使用行级锁与 MVCC，并发读写时冲突小；具备崩溃恢复能力，异常重启后能自动修复；支持外键，保证关联数据一致。
+> - **utf8mb4**：完整的 UTF-8 实现，每个字符最多 4 字节，覆盖全部 Unicode 字符，包括 emoji、生僻字和部分少数民族文字。库、表、列与连接统一使用它，才能保证各类字符存取不乱码；MySQL 8.0 也把它作为默认字符集。
+
 ### 4. 启动应用
 
 方式一：直接运行 Python 文件（固定监听 `0.0.0.0:8000`，不支持热重载）
@@ -166,7 +170,7 @@ uvicorn main:app --host 0.0.0.0 --port 8000 --reload
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/user/` | 返回用户模块信息 |
-| GET | `/user/{user_id}` | 根据 ID 获取用户；ID 非数字直接 404 |
+| GET | `/user/{userId}` | 根据 ID 获取用户；ID 非数字直接 404 |
 | GET | `/user/users` | 获取全部用户列表 |
 | POST | `/user/login` | 登录，成功返回 token |
 | POST | `/user/logout` | 退出登录，删除 Redis 中的登录态 |
@@ -224,7 +228,7 @@ token: 8f3c1d2a9b7e4f60a1c5d8e2b4f7a9c0
 `main.py` 中只有一行调用：
 
 ```python
-RouterUtil.auto_register(app, package="controller")
+RouterUtil.autoRegister(app, package="controller")
 ```
 
 扫描 `controller` 包时按以下约定注册：
@@ -252,9 +256,9 @@ def index():
 
 ```python
 # 依赖注入：请求结束自动关闭会话，异常时自动回滚
-@router.get("/{user_id:int}")
-def getUserById(user_id: int, session=Depends(getMysqlSession)):
-    user = session.query(User).filter(User.id == user_id).first()
+@router.get("/{userId:int}")
+def getUserById(userId: int, session=Depends(getMysqlSession)):
+    user = session.query(User).filter(User.id == userId).first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
     return user
@@ -299,9 +303,9 @@ if user is None or user.password != payload.password:
     return JSONResponse(status_code=401, content={"success": False, "message": "登录失败"})
 
 # 用户表全部字段序列化，表结构变化时这里无需修改
-user_data = {column.name: getattr(user, column.name) for column in User.__table__.columns}
+userData = {attr.key: getattr(user, attr.key) for attr in inspect(User).column_attrs}
 token = uuid.uuid4().hex
-connection.setex(token, 24 * 60 * 60, json.dumps(user_data, ensure_ascii=False))
+connection.setex(token, 24 * 60 * 60, json.dumps(userData, ensure_ascii=False, default=str))
 ```
 
 ### 日志工具类使用
@@ -318,7 +322,7 @@ LogUtil.error("这是一条错误日志")
 LogUtil.fatal("这是一条致命错误日志")
 
 # 自定义目录与轮转参数
-LogUtil.setDir("./my_logs", max_bytes=10 * 1024 * 1024, backup_count=10)
+LogUtil.setDir("./my_logs", maxBytes=10 * 1024 * 1024, backupCount=10)
 ```
 
 日志文件名为 `log_YYYYMMDD.log`，并有以下行为：
@@ -372,7 +376,7 @@ python tests/LoginLogoutTest.py --logout <token> --base-url http://127.0.0.1:800
 ## 清理脚本
 
 ```bash
-python clean.py
+python Clean.py
 ```
 
 脚本会删除项目中所有 `__pycache__` 目录以及根目录下的 `logs` 目录，帮助保持目录整洁。
@@ -386,5 +390,6 @@ python clean.py
 - token 有效期为 24 小时，过期后 Redis 键自动失效，用户需要重新登录
 - 日志目录 `logs` 是相对路径，建议从项目根目录启动，否则日志会写到启动目录下
 - 单进程部署时日志轮转是安全的；多进程部署需另选日志方案
-- 应用退出时由 `lifespan.py` 自动调用 `redisManager.close()` 与 `mysqlManager.dispose()` 释放连接池，无需手动处理
-- 定期运行 `clean.py` 清理缓存与日志
+- `model/xxx.py` 与MySQL数据表的字段必须同步修改，避免模型与表结构不一致
+- 应用退出时由 `Lifespan.py` 自动调用 `redisManager.close()` 与 `mysqlManager.dispose()` 释放连接池，无需手动处理
+- 定期运行 `Clean.py` 清理缓存与日志

@@ -29,7 +29,7 @@ DEFAULT_BASE_URL = "http://127.0.0.1:8000"
 TIMEOUT = 10
 
 
-def parse_args():
+def parseArgs():
     parser = argparse.ArgumentParser(
         description="登录 / 退出登录的命令行工具",
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -44,7 +44,7 @@ def parse_args():
     return parser.parse_args()
 
 
-def request_json(url, **kwargs):
+def requestJson(url, **kwargs):
     """发请求并尽量解析 JSON；返回 (response, data)。"""
     resp = httpx.post(url, timeout=TIMEOUT, **kwargs)
     try:
@@ -53,10 +53,10 @@ def request_json(url, **kwargs):
         return resp, {"success": False, "message": resp.text[:200]}
 
 
-def do_login(args):
+def doLogin(args):
     url = f"{args.base_url.rstrip('/')}/user/login"
     try:
-        resp, data = request_json(url, json={"username": args.username, "password": args.password})
+        resp, data = requestJson(url, json={"username": args.username, "password": args.password})
     except httpx.HTTPError as exc:
         print(f"请求失败: {exc}", file=sys.stderr)
         print(f"请确认服务已在 {args.base_url} 启动，或用 --base-url 指定地址", file=sys.stderr)
@@ -71,10 +71,10 @@ def do_login(args):
     return 1
 
 
-def do_logout(args):
+def doLogout(args):
     url = f"{args.base_url.rstrip('/')}/user/logout"
     try:
-        resp, data = request_json(url, headers={"token": args.logout})
+        resp, data = requestJson(url, headers={"token": args.logout})
     except httpx.HTTPError as exc:
         print(f"请求失败: {exc}", file=sys.stderr)
         print(f"请确认服务已在 {args.base_url} 启动，或用 --base-url 指定地址", file=sys.stderr)
@@ -89,8 +89,8 @@ def do_logout(args):
 
 
 def main():
-    args = parse_args()
-    return do_login(args) if args.login else do_logout(args)
+    args = parseArgs()
+    return doLogin(args) if args.login else doLogout(args)
 
 
 if __name__ == "__main__":
