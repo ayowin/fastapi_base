@@ -63,11 +63,11 @@ def doLogin(args):
         return 1
 
     if resp.status_code == 200 and data.get("success"):
-        print("登录成功")
+        print(data["message"])
         print(data["token"])
         return 0
 
-    print(f"登录失败: {data.get('message', resp.text)}")
+    print(data["message"])
     return 1
 
 
@@ -81,10 +81,10 @@ def doLogout(args):
         return 1
 
     if resp.status_code == 200 and data.get("success"):
-        print("退出登录成功")
+        print(data["message"])
         return 0
 
-    print(f"退出登录失败: {data.get('message', resp.text)}")
+    print(data["message"])
     return 1
 
 

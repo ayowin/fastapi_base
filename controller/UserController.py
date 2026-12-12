@@ -1,12 +1,13 @@
 import json
 import uuid
 import redis
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy import inspect
 from sqlalchemy.orm import Session
+from assembly.AuthRegister import Auth
 from config.MysqlConfig import getMysqlSession, mysqlManager
 from config.RedisConfig import getRedisConnection
 from model.User import User as User
@@ -64,13 +65,12 @@ def login(payload: LoginRequest, session: Session = Depends(getMysqlSession), co
     return {"success": True, "message": "登录成功", "token": token}
 
 @router.post("/logout")
-def logout(token: str | None = Header(default=None), connection: redis.Redis = Depends(getRedisConnection)):
-    """从请求头 token 取登录态并删除，token 不存在时同样按成功应答。"""
-    if not token:
-        return JSONResponse(
-            status_code=401,
-            content={"success": False, "message": "缺少 token"},
-        )
+@Auth
+def logout(request: Request, connection: redis.Redis = Depends(getRedisConnection)):
+    """退出登录：删除 Redis 中的登录态，返回退出的用户。"""
+    token = request.state.token
+    userData = request.state.user
     connection.delete(token)
-    LogUtil.info("退出登录")
-    return {"success": True, "message": "退出登录成功"}
+    userName = userData.get("username", "该")
+    LogUtil.info(f"{userName} 用户已退出登录")
+    return {"success": True, "message": f"{userName} 用户已退出登录"}

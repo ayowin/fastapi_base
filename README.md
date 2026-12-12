@@ -10,6 +10,7 @@ fastapi_base/
 │   ├── TestController.py     # 测试模块控制器（Redis 示例）
 │   └── UserController.py     # 用户模块控制器（含登录/退出）
 ├── assembly/               # 应用装配器，把能力装配到 app 上
+│   ├── AuthRegister.py       # @Auth 标记与登录校验
 │   ├── ExceptionRegister.py  # 统一异常处理器注册
 │   └── RouterRegister.py     # 约定式路由注册
 ├── config/                 # 配置模块，一个配置项一个文件
@@ -208,9 +209,8 @@ uvicorn main:app --host 0.0.0.0 --port 8000 --reload
 token: 8f3c1d2a9b7e4f60a1c5d8e2b4f7a9c0
 ```
 
-- token 存在：删除 Redis 键，`HTTP 200 {"success": true, "message": "退出登录成功"}`
-- token 不存在：什么都不做，同样返回成功（幂等）
-- 未带 token：`HTTP 401 {"success": false, "message": "缺少 token"}`
+- token 有效：删除 Redis 键，`HTTP 200 {"success": true, "message": "root 用户已退出登录"}`
+- token 缺失、无效或已退出：`HTTP 401 {"success": false, "message": "当前无登录"}`
 
 ### 测试模块（Test Module）
 
@@ -247,6 +247,27 @@ router = APIRouter()
 def index():
     return {"message": "order module"}
 ```
+
+## 接口鉴权
+
+需要登录的接口用 `@Auth` 标记，不需要的接口不加：
+
+```python
+from assembly.AuthRegister import Auth
+
+@router.post("/logout")
+@Auth
+def logout(...):
+    ...
+```
+
+`main.py` 中在注册路由之前调用：
+
+```python
+AuthRegister.register(app)
+```
+
+`AuthRegister` 会把登录校验挂到应用上：带 `@Auth` 的接口从请求头读取 token 并查 Redis，不存在时返回 `HTTP 401 {"success": false, "message": "当前无登录"}`；不带标记的接口直接放行。校验通过后，用户信息放在 `request.state.user`，token 放在 `request.state.token`，接口可以直接使用。
 
 ## 代码示例
 
