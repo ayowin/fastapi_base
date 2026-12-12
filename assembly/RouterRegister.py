@@ -7,7 +7,8 @@ from fastapi.routing import APIRouter
 
 from util.LogUtil import LogUtil
 
-class RouterUtil:
+
+class RouterRegister:
     """按约定自动注册 controller 包下的路由。
 
     约定：
@@ -20,15 +21,15 @@ class RouterUtil:
 
     _SUFFIX = re.compile(r"(Controller|_controller)$")
 
-    @classmethod
-    def autoRegister(cls, app: FastAPI, package: str = "controller") -> dict[str, str]:
+    @staticmethod
+    def register(app: FastAPI, package: str = "controller") -> dict[str, str]:
         """扫描 package 并注册全部路由，返回 {前缀: 模块名} 供调试和测试使用。"""
         pkg = importlib.import_module(package)
         registered: dict[str, str] = {}
 
         for info in sorted(pkgutil.iter_modules(pkg.__path__), key=lambda m: m.name):
             name = info.name
-            if name.startswith("_") or not cls._SUFFIX.search(name):
+            if name.startswith("_") or not RouterRegister._SUFFIX.search(name):
                 continue
 
             module = importlib.import_module(f"{package}.{name}")
@@ -42,7 +43,7 @@ class RouterUtil:
 
             # 显式声明空前缀也是合法值，因此不能用 or 兜底
             declared = getattr(module, "ROUTER_PREFIX", None)
-            prefix = declared if declared is not None else cls._prefixFromName(name)
+            prefix = declared if declared is not None else RouterRegister._prefixFromName(name)
             if declared is None and not prefix:
                 continue
 
@@ -56,11 +57,11 @@ class RouterUtil:
 
         return registered
 
-    @classmethod
-    def _prefixFromName(cls, moduleName: str) -> str:
+    @staticmethod
+    def _prefixFromName(moduleName: str) -> str:
         """UserController -> /user，AdminUserController -> /admin_user。"""
-        base = cls._SUFFIX.sub("", moduleName)
-        return f"/{cls._camelToSnake(base)}" if base else ""
+        base = RouterRegister._SUFFIX.sub("", moduleName)
+        return f"/{RouterRegister._camelToSnake(base)}" if base else ""
 
     @staticmethod
     def _camelToSnake(name: str) -> str:

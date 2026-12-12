@@ -9,6 +9,9 @@ fastapi_base/
 ├── controller/             # 控制器层，处理 HTTP 请求
 │   ├── TestController.py     # 测试模块控制器（Redis 示例）
 │   └── UserController.py     # 用户模块控制器（含登录/退出）
+├── assembly/               # 应用装配器，把能力装配到 app 上
+│   ├── ExceptionRegister.py  # 统一异常处理器注册
+│   └── RouterRegister.py     # 约定式路由注册
 ├── config/                 # 配置模块，一个配置项一个文件
 │   ├── MysqlConfig.py        # MySQL 配置、管理器与会话依赖
 │   └── RedisConfig.py        # Redis 配置、管理器与连接依赖
@@ -23,13 +26,11 @@ fastapi_base/
 ├── util/                   # 工具类模块
 │   ├── ConfigUtil.py         # config.yml 读取工具
 │   ├── LogUtil.py            # 日志工具（按天 + 按大小轮转）
-│   ├── MysqlModelsGeneratorUtil.py  # 根据表结构生成模型
-│   └── RouterUtil.py         # 约定式路由自动注册
+│   └── MysqlModelsGeneratorUtil.py  # 根据表结构生成模型
 ├── tests/
 │   ├── LoginLogoutTest.py    # 登录/退出的命令行验证工具
 │   └── MysqlModelsGeneratorTest.py  # 模型生成器端到端测试
 ├── Lifespan.py             # 应用退出钩子，释放连接池
-├── ExceptionHandlers.py    # 统一错误响应处理
 ├── Clean.py                # 项目清理脚本
 ├── config.yml              # MySQL / Redis 连接配置
 ├── fastapi_base.sql        # MySQL 数据库初始化脚本
@@ -225,7 +226,7 @@ token: 8f3c1d2a9b7e4f60a1c5d8e2b4f7a9c0
 `main.py` 中只有一行调用：
 
 ```python
-RouterUtil.autoRegister(app, package="controller")
+RouterRegister.register(app, package="controller")
 ```
 
 扫描 `controller` 包时按以下约定注册：
