@@ -1,6 +1,6 @@
 # FastAPI Base 后端框架
 
-这是一个基于 FastAPI 构建的基础后端框架，集成了 MySQL、Redis 和统一日志，并提供约定式的路由自动注册与登录/退出示例，用作后端项目的起步骨架。
+这是一个基于 FastAPI 构建的基础后端框架，集成了 MySQL、Redis 和统一日志，并提供约定式路由注册、`@Auth` 接口鉴权与登录/退出示例，用作后端项目的起步骨架。
 
 ## 项目结构
 
@@ -48,11 +48,11 @@ fastapi_base/
 - **MySQL 支持**：SQLAlchemy 连接池（取连接探活、定时回收、建连超时），通过依赖注入提供会话
 - **Redis 支持**：进程内共享客户端（连接上限、读写超时、空闲探活），线程安全
 - **路由自动注册**：`controller/` 下按文件名约定自动注册，`main.py` 无需逐个 `include_router`
-- **登录示例**：MySQL 校验账号密码，UUID 生成 token，Redis 保存 24 小时会话，支持退出登录
+- **登录示例**：MySQL 校验账号密码，UUID 生成 token，Redis 保存 24 小时会话，`@Auth` 标记需要登录的接口
 - **日志管理**：统一 `LogUtil`，按天切换文件、单文件按大小轮转，同时输出到控制台
 - **日志中间件**：自动记录客户端地址、请求方法、URL、响应状态码与处理时间
 - **统一错误响应**：HTTP 错误、参数校验失败与未处理异常都返回 `{"success": false, "message": ...}` 结构
-- **模型生成器**：按 MySQL 表结构生成 `model/` 下的模型文件，覆盖常见 MySQL 类型
+- **模型生成器**：按 MySQL 表结构生成 `model/` 下的模型文件，覆盖 MySQL 常用类型（含 BLOB 变体、ENUM、SET 等）
 - **辅助脚本**：`Clean.py` 清理缓存与日志；`tests/LoginLogoutTest.py` 替代 Postman 做登录验证
 
 ## 技术栈
@@ -64,6 +64,7 @@ fastapi_base/
 - **PyMySQL**: MySQL 连接驱动
 - **Redis**: 缓存数据库
 - **FastAPI-Offline**: 离线 API 文档
+- **PyYAML**: 解析 `config.yml`
 - **httpx**: `tests/LoginLogoutTest.py` 发送 HTTP 请求
 
 ## 安装与运行
@@ -172,7 +173,7 @@ uvicorn main:app --host 0.0.0.0 --port 8000 --reload
 | GET | `/user/{userId}` | 根据 ID 获取用户；ID 非数字直接 404 |
 | GET | `/user/users` | 获取全部用户列表 |
 | POST | `/user/login` | 登录，成功返回 token |
-| POST | `/user/logout` | 退出登录，删除 Redis 中的登录态 |
+| POST | `/user/logout` | 退出登录（`@Auth`），删除 Redis 中的登录态 |
 
 #### 登录 `POST /user/login`
 
@@ -223,7 +224,7 @@ token: 8f3c1d2a9b7e4f60a1c5d8e2b4f7a9c0
 
 ## 路由自动注册
 
-`main.py` 中只有一行调用：
+路由注册在 `main.py` 中只有一行调用：
 
 ```python
 RouterRegister.register(app, package="controller")
@@ -391,7 +392,7 @@ python tests/MysqlModelsGeneratorTest.py
 
 ## 项目优势
 
-1. **模块化设计**：控制器、数据库管理器、模型、工具类、中间件分离
+1. **模块化设计**：控制器、装配器、配置、数据库管理器、模型、工具类、中间件分离
 2. **约定优于配置**：新增 controller 无需修改入口文件
 3. **连接可复用**：MySQL 连接池、Redis 共享客户端，避免每请求建连
 4. **访问方式灵活**：MySQL 会话与 Redis 客户端都支持依赖注入和主动获取两种用法
@@ -411,7 +412,7 @@ python Clean.py
 - 修改数据库连接参数后，请确认 MySQL、Redis 服务正在运行
 - 生产环境部署前请修改 `config.yml` 中的数据库用户名和密码，并把 `mysql.echo` 改为 `false`
 - 示例账号 `root / 123456` 和登录逻辑均为演示用途，密码为明文存储与比对，正式项目应改为哈希校验
-- 登录态只保存在 Redis 中，目前仅用于登录/退出示例，尚未把 token 校验接入其他接口；需要鉴权时可在路由上挂统一的依赖
+- 登录态保存在 Redis 中；需要登录的接口用 `@Auth` 标记，由 `AuthRegister` 统一校验 token，未标记的接口直接放行
 - token 有效期为 24 小时，过期后 Redis 键自动失效，用户需要重新登录
 - 日志目录 `logs` 是相对路径，建议从项目根目录启动，否则日志会写到启动目录下
 - 单进程部署时日志轮转是安全的；多进程部署需另选日志方案
